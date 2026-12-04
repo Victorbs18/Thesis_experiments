@@ -7,9 +7,11 @@ Run from the repo root:  python analysis/tables_to_html.py
 import csv
 import html
 
-SEL_METHODS = ['ATC', 'DOC', 'Nuc', 'MDE', 'Dsp', 'Agr', 'TV', 'MMD', 'Wass', 'PAD', 'CrA', 'CrA-TV']
-R_METHODS = ['ATC', 'DOC', 'Nuc', 'MDE', 'Dsp', 'Agr', 'TV', 'CrA', 'MMD', 'Wass', 'PAD']
-OURS = ('CrA', 'CrA-TV')
+from core.scores import METHODS
+
+SEL_METHODS = [m.column for m in METHODS]
+R_METHODS = [m.column for m in METHODS if m.rule != 'cra_tv']
+OURS = ('Est', 'CrA', 'CrA-TV')
 
 NOTES = {
     'ATC': 'Average Thresholded Confidence (Garg et al. 2022), pick max',
@@ -22,6 +24,8 @@ NOTES = {
     'MMD': 'MMD of test softmax to pooled ERM, direction from the estimated ACL',
     'Wass': 'Wasserstein distance to pooled ERM, direction from the estimated ACL',
     'PAD': 'Proxy A-distance to pooled ERM, direction from the estimated ACL',
+    'Est': 'Highest estimated test accuracy: each model\'s raw training accuracy extrapolated along the '
+           'ERM-referenced axis c to the test environment (no test labels), pick max',
     'CrA': 'Agreement with the ERM seeds on the test images, min if the estimated ACL is negative, max if positive '
            '(ERM seeds: leave-one-out agreement with the other ERM seeds)',
     'CrA-TV': 'Training-domain validation if the estimated ACL slope is positive, minimum CrA if negative',
@@ -29,7 +33,8 @@ NOTES = {
 }
 
 POOLED = [('pooled_cra_dg', 'CrA (DG)'), ('pooled_oracle_dg', 'Oracle (DG)'), ('pooled_cra_all', 'CrA (all)'),
-          ('pooled_cratv_all', 'CrA-TV (all)'), ('pooled_oracle_all', 'Oracle (all)')]
+          ('pooled_cratv_all', 'CrA-TV (all)'), ('pooled_est_all', 'Est (all)'),
+          ('pooled_oracle_all', 'Oracle (all)')]
 
 
 def read(name):
@@ -322,8 +327,12 @@ def main():
 <section>
   <h2>Caveats</h2>
   <ul>
-    <li>ColoredMNIST is the only well-specified benchmark; it uses per-trial splits with fixed, seeded data.</li>
-    <li>RotatedMNIST, PACS and ACSIncome come from older single-split runs, before full determinism; to be re-run.</li>
+    <li>ColoredMNIST is the only well-specified benchmark.</li>
+    <li>ColoredMNIST and RotatedMNIST come from the vast.ai rerun (per-trial seeded splits, full determinism, A100).
+    PACS and ACSIncome come from older single-split runs, before full determinism; to be re-run.</li>
+    <li>IRM and VREx runs on ColoredMNIST are unstable across hardware: on identical data and hparams, a few runs
+    flip between fitting the color and collapsing to chance, so their oracle accuracy moved by 2&ndash;6 points
+    between the previous run and the vast.ai rerun (means over the 60 runs moved by &le; 0.1).</li>
     <li>PACS ResNet50 env1 and both PACS CLIP configurations contain only ERM and IRM.</li>
     <li>Label-free scores are computed on the 20% out split of the test environment; test accuracy is reported on
     the 80% in split.</li>

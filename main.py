@@ -84,7 +84,8 @@ def parse_args():
                              "behavior. 'per_trial': a DIFFERENT split per "
                              "trial (shared across every algorithm), "
                              "written to a separate output folder. "
-                             "Currently only implemented for ColoredMNIST.")
+                             "Implemented for ColoredMNIST, RotatedMNIST "
+                             "and ACSIncome.")
     parser.add_argument('--data_seed', type=int, default=0,
                         help='Seeds the underlying synthetic dataset '
                              'realization (digit permutation, label noise, '

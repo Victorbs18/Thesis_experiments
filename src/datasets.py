@@ -353,6 +353,41 @@ def get_wildscamelyon(data_dir='./data', test_env_idx=2,
 ACS_STATES = ['CA', 'TX', 'NY', 'FL', 'PA', 'IL', 'OH', 'GA', 'NC', 'MI']
 
 
+def _build_acs_income_envs(data_dir, test_env_idx):
+    """
+    One tensor env per US state (folktables ACSIncome, 2018 1-Year), features
+    standardized with a scaler fit on the training states only (no test-env
+    leakage). Deterministic: real data, no random draws. The 'images' key
+    holds plain feature vectors, reusing the tensor-env pipeline.
+    """
+    from folktables import ACSDataSource, ACSIncome
+    from sklearn.preprocessing import StandardScaler
+
+    data_source = ACSDataSource(survey_year='2018', horizon='1-Year',
+                                survey='person', root_dir=data_dir)
+    X_raw, y_raw = [], []
+    for state in ACS_STATES:
+        data    = data_source.get_data(states=[state], download=True)
+        X, y, _ = ACSIncome.df_to_numpy(data)
+        X_raw.append(X.astype(np.float32))
+        y_raw.append(y.astype(np.int64))
+
+    train_idx = [i for i in range(len(ACS_STATES)) if i != test_env_idx]
+    scaler = StandardScaler()
+    scaler.fit(np.vstack([X_raw[i] for i in train_idx]))
+
+    envs = []
+    for i, state in enumerate(ACS_STATES):
+        marker   = ' : test' if i == test_env_idx else ''
+        X_scaled = scaler.transform(X_raw[i])
+        print(f"  env{i} ({state}): {len(X_scaled)} samples{marker}")
+        envs.append({
+            'images': torch.tensor(X_scaled, dtype=torch.float32),
+            'labels': torch.tensor(y_raw[i], dtype=torch.long),
+        })
+    return envs
+
+
 def get_acs_income(data_dir='./data', test_env_idx=9,
                     holdout_frac=0.2, seed=0, backbone=None):
     """
@@ -362,43 +397,29 @@ def get_acs_income(data_dir='./data', test_env_idx=9,
 
     backbone argument accepted but ignored — tabular data gets DomainBed's
     built-in MLP featurizer, auto-selected for 1D input_shape.
-
-    Reuses the tensor-env pipeline (same as ColoredMNIST): the 'images' key
-    just holds plain feature vectors here, not images.
     Returns list of (in_env, out_env) tuples.
     """
-    from folktables import ACSDataSource, ACSIncome
-    from sklearn.preprocessing import StandardScaler
-
-    data_source = ACSDataSource(survey_year='2018', horizon='1-Year',
-                                survey='person', root_dir=data_dir)
-
     print(f"ACSIncome loaded (test env: {ACS_STATES[test_env_idx]}):")
-    X_raw, y_raw = [], []
-    for state in ACS_STATES:
-        data    = data_source.get_data(states=[state], download=True)
-        X, y, _ = ACSIncome.df_to_numpy(data)
-        X_raw.append(X.astype(np.float32))
-        y_raw.append(y.astype(np.int64))
+    envs = _build_acs_income_envs(data_dir, test_env_idx)
+    return [split_env(env, holdout_frac, seed) for env in envs]
 
-    # fit scaler on training environments only — avoids test-env leakage
-    train_idx = [i for i in range(len(ACS_STATES)) if i != test_env_idx]
-    scaler = StandardScaler()
-    scaler.fit(np.vstack([X_raw[i] for i in train_idx]))
 
-    envs_splits = []
-    for i, state in enumerate(ACS_STATES):
-        marker   = ' : test' if i == test_env_idx else ''
-        X_scaled = scaler.transform(X_raw[i])
-        print(f"  env{i} ({state}): {len(X_scaled)} samples{marker}")
-        env = {
-            'images': torch.tensor(X_scaled, dtype=torch.float32),
-            'labels': torch.tensor(y_raw[i], dtype=torch.long),
-        }
-        in_env, out_env = split_env(env, holdout_frac, seed)
-        envs_splits.append((in_env, out_env))
-
-    return envs_splits
+def get_acs_income_per_trial(data_dir='./data', n_trials=3, test_env_idx=9,
+                             holdout_frac=0.2, backbone=None):
+    """
+    Same ACSIncome envs as get_acs_income, loaded ONCE, split n_trials
+    different ways (seed=0..n_trials-1) — one train/val partition per trial,
+    shared across every algorithm/hparams_seed using that trial index.
+    Trial 0 is identical to the single-mode split (seed=0).
+    Returns {trial_seed: envs_splits}.
+    """
+    print(f"ACSIncome loaded (test env: {ACS_STATES[test_env_idx]}, "
+          f"per-trial split, {n_trials} trials):")
+    envs = _build_acs_income_envs(data_dir, test_env_idx)
+    return {
+        t: [split_env(env, holdout_frac, seed=t) for env in envs]
+        for t in range(n_trials)
+    }
 
 
 # Dataset registry
@@ -475,7 +496,7 @@ def get_dataset(dataset_name, data_dir, test_env_idx=None,
     split_mode='per_trial': one DIFFERENT split per trial (seed=0..n_trials-1),
       shared across every algorithm/hparams_seed for that trial. Returns
       {trial_seed: envs_splits} instead of a single envs_splits list.
-      Currently implemented for ColoredMNIST and RotatedMNIST.
+      Currently implemented for ColoredMNIST, RotatedMNIST and ACSIncome.
 
     Usage:
         envs_splits = get_dataset('ColoredMNIST', data_dir='./data')
@@ -504,10 +525,13 @@ def get_dataset(dataset_name, data_dir, test_env_idx=None,
         elif dataset_name == 'RotatedMNIST':
             return get_rotated_mnist_per_trial(data_dir, n_trials, test_env_idx,
                                                holdout_frac, backbone)
+        elif dataset_name == 'ACSIncome':
+            return get_acs_income_per_trial(data_dir, n_trials, test_env_idx,
+                                            holdout_frac, backbone)
         else:
             raise NotImplementedError(
                 f"split_mode='per_trial' is currently only implemented for "
-                f"ColoredMNIST and RotatedMNIST (got '{dataset_name}')."
+                f"ColoredMNIST, RotatedMNIST and ACSIncome (got '{dataset_name}')."
             )
 
     if dataset_name == 'ColoredMNIST':
