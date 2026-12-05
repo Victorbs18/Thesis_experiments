@@ -8,3 +8,7 @@ data/
 # files) — too large for git. Excluded here; other results/ subdirs are
 # still tracked as before.
 results/acsincome/
+
+*.tar.gz
+results_*/**/models/
+logs/
