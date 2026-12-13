@@ -15,9 +15,9 @@ OURS = ('Est', 'CrA', 'CrA-TV')
 
 NOTES = {
     'ATC': 'Average Thresholded Confidence (Garg et al. 2022), pick max',
-    'DOC': 'Difference of confidence, validation minus test, pick min',
+    'DOC': 'Difference of Confidences: validation accuracy minus the confidence drop (predicted accuracy), pick max',
     'Nuc': 'Nuclear norm of the test softmax matrix, pick max',
-    'MDE': 'Mean dispersion energy, pick min',
+    'MDE': 'Meta-distribution energy: minus the mean energy, on softmax outputs, pick max',
     'Dsp': 'Dispersion of pseudo-class centroids, pick max',
     'Agr': 'Agreement with seeds of the same algorithm, pick max',
     'TV': 'Training-domain validation accuracy (standard selection), pick max',

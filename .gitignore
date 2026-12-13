@@ -12,3 +12,7 @@ results/acsincome/
 *.tar.gz
 results_*/**/models/
 logs/
+
+# third-party clones (OODSelect) and OODSelect training logs/checkpoints
+external/
+results_oodselect/**/lightning_*/

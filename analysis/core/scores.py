@@ -24,9 +24,9 @@ from .stats import entropy
 Method = namedtuple('Method', 'column key rule')
 METHODS = [
     Method('ATC', 'atc', 'max'),            # Garg et al. 2022
-    Method('DOC', 'doc', 'min'),
+    Method('DOC', 'doc', 'max'),            # Guillory et al. 2021
     Method('Nuc', 'nuc_norm', 'max'),
-    Method('MDE', 'mde', 'min'),
+    Method('MDE', 'mde', 'max'),            # Peng et al. 2024
     Method('Dsp', 'dispersion', 'max'),
     Method('Agr', 'agreement', 'max'),      # agreement with the other seeds of the same algorithm
     Method('TV', 'trainval', 'max'),        # training-domain validation (DomainBed)
@@ -54,10 +54,11 @@ def atc(test, val):
 
 
 def doc(test, val):
-    """Difference of confidence: validation confidence - test confidence."""
+    """Difference of Confidences: predicted test accuracy = validation accuracy - (validation confidence -
+    test confidence), per trial then averaged."""
     if not val:
         return None
-    return float(np.vstack([p for p, _ in val.values()]).max(1).mean() - np.vstack(list(test.values())).max(1).mean())
+    return float(np.mean([acc - (p.max(1).mean() - test[t].max(1).mean()) for t, (p, acc) in val.items()]))
 
 
 def nuclear_norm(probs):
@@ -65,12 +66,13 @@ def nuclear_norm(probs):
 
 
 def mde(probs, T=1.0):
-    """Mean dispersion energy. NOTE: computed on softmax probabilities, not logits."""
-    return float(-np.mean(T * np.log(np.sum(np.exp(probs / T), axis=1))))
+    """Meta-distribution energy, as a score: minus the mean energy E(x) = -T log sum_k exp(p_k(x) / T)
+    (higher = more confident). NOTE: computed on softmax probabilities, not logits (only those were saved)."""
+    return float(np.mean(T * np.log(np.sum(np.exp(probs / T), axis=1))))
 
 
 def dispersion(probs):
-    """Mean distance of the predicted-class centroids from the global centroid."""
+    """Mean distance of the predicted-class centroids from the global centroid, on softmax outputs."""
     pseudo, centroid = probs.argmax(1), probs.mean(0)
     d = [np.linalg.norm(probs[pseudo == c].mean(0) - centroid) for c in range(probs.shape[1]) if (pseudo == c).any()]
     return float(np.mean(d)) if d else 0.0

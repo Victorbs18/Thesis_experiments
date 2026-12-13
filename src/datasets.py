@@ -352,16 +352,29 @@ def get_wildscamelyon(data_dir='./data', test_env_idx=2,
 
 ACS_STATES = ['CA', 'TX', 'NY', 'FL', 'PA', 'IL', 'OH', 'GA', 'NC', 'MI']
 
+# folktables ACSIncome.features order: AGEP COW SCHL MAR OCCP POBP RELP WKHP SEX RAC1P.
+# Nominal codes (one-hot in the 'onehot' encoding); AGEP, SCHL (ordinal
+# education level) and WKHP stay numeric.
+ACS_CATEGORICAL = ['COW', 'MAR', 'OCCP', 'POBP', 'RELP', 'SEX', 'RAC1P']
 
-def _build_acs_income_envs(data_dir, test_env_idx):
+
+def _build_acs_income_envs(data_dir, test_env_idx, encoding='numeric'):
     """
-    One tensor env per US state (folktables ACSIncome, 2018 1-Year), features
-    standardized with a scaler fit on the training states only (no test-env
-    leakage). Deterministic: real data, no random draws. The 'images' key
-    holds plain feature vectors, reusing the tensor-env pipeline.
+    One tensor env per US state (folktables ACSIncome, 2018 1-Year). All
+    preprocessing is fit on the training states only (no test-env leakage).
+    Deterministic: real data, no random draws. The 'images' key holds plain
+    feature vectors, reusing the tensor-env pipeline.
+
+    encoding='numeric' (dataset 'ACSIncome', all runs before Dec 2026): the 10
+      folktables columns as raw codes, all standardized — nominal codes such
+      as occupation are treated as numbers.
+    encoding='onehot' (dataset 'ACSIncomeOneHot'): the 7 nominal columns
+      one-hot encoded (categories seen in the training states; an unseen test
+      category gets an all-zero block), the 3 numeric ones standardized:
+      798 features (8+5+529+224+18+2+9 one-hot + 3).
     """
     from folktables import ACSDataSource, ACSIncome
-    from sklearn.preprocessing import StandardScaler
+    from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
     data_source = ACSDataSource(survey_year='2018', horizon='1-Year',
                                 survey='person', root_dir=data_dir)
@@ -373,14 +386,30 @@ def _build_acs_income_envs(data_dir, test_env_idx):
         y_raw.append(y.astype(np.int64))
 
     train_idx = [i for i in range(len(ACS_STATES)) if i != test_env_idx]
-    scaler = StandardScaler()
-    scaler.fit(np.vstack([X_raw[i] for i in train_idx]))
+    X_train = np.vstack([X_raw[i] for i in train_idx])
+    if encoding == 'numeric':
+        scaler = StandardScaler().fit(X_train)
+        transform = scaler.transform
+    elif encoding == 'onehot':
+        cat = [ACSIncome.features.index(c) for c in ACS_CATEGORICAL]
+        num = [j for j in range(len(ACSIncome.features)) if j not in cat]
+        scaler = StandardScaler().fit(X_train[:, num])
+        onehot = OneHotEncoder(handle_unknown='ignore', sparse_output=False,
+                               dtype=np.float32).fit(X_train[:, cat])
+        transform = lambda X: np.hstack([scaler.transform(X[:, num]),
+                                         onehot.transform(X[:, cat])])
+        print(f"  one-hot: {dict(zip(ACS_CATEGORICAL, map(len, onehot.categories_)))}"
+              f" + {len(num)} numeric")
+    else:
+        raise ValueError(f"unknown ACSIncome encoding '{encoding}'")
+    del X_train
 
     envs = []
     for i, state in enumerate(ACS_STATES):
         marker   = ' : test' if i == test_env_idx else ''
-        X_scaled = scaler.transform(X_raw[i])
-        print(f"  env{i} ({state}): {len(X_scaled)} samples{marker}")
+        X_scaled = transform(X_raw[i]).astype(np.float32)
+        print(f"  env{i} ({state}): {len(X_scaled)} samples, "
+              f"{X_scaled.shape[1]} features{marker}")
         envs.append({
             'images': torch.tensor(X_scaled, dtype=torch.float32),
             'labels': torch.tensor(y_raw[i], dtype=torch.long),
@@ -389,23 +418,30 @@ def _build_acs_income_envs(data_dir, test_env_idx):
 
 
 def get_acs_income(data_dir='./data', test_env_idx=9,
-                    holdout_frac=0.2, seed=0, backbone=None):
+                    holdout_frac=0.2, seed=0, backbone=None, encoding='numeric'):
     """
     Load ACS Income via folktables. Each US state is one environment;
     task is binary classification of income >= 50k. Geographic covariate
-    shift across states.
+    shift across states. encoding: see _build_acs_income_envs.
 
     backbone argument accepted but ignored — tabular data gets DomainBed's
     built-in MLP featurizer, auto-selected for 1D input_shape.
     Returns list of (in_env, out_env) tuples.
     """
-    print(f"ACSIncome loaded (test env: {ACS_STATES[test_env_idx]}):")
-    envs = _build_acs_income_envs(data_dir, test_env_idx)
+    print(f"ACSIncome loaded (test env: {ACS_STATES[test_env_idx]}, "
+          f"{encoding} encoding):")
+    envs = _build_acs_income_envs(data_dir, test_env_idx, encoding)
     return [split_env(env, holdout_frac, seed) for env in envs]
 
 
+def get_acs_income_onehot(data_dir='./data', test_env_idx=9,
+                          holdout_frac=0.2, seed=0, backbone=None):
+    return get_acs_income(data_dir, test_env_idx, holdout_frac, seed, backbone,
+                          encoding='onehot')
+
+
 def get_acs_income_per_trial(data_dir='./data', n_trials=3, test_env_idx=9,
-                             holdout_frac=0.2, backbone=None):
+                             holdout_frac=0.2, backbone=None, encoding='numeric'):
     """
     Same ACSIncome envs as get_acs_income, loaded ONCE, split n_trials
     different ways (seed=0..n_trials-1) — one train/val partition per trial,
@@ -414,8 +450,8 @@ def get_acs_income_per_trial(data_dir='./data', n_trials=3, test_env_idx=9,
     Returns {trial_seed: envs_splits}.
     """
     print(f"ACSIncome loaded (test env: {ACS_STATES[test_env_idx]}, "
-          f"per-trial split, {n_trials} trials):")
-    envs = _build_acs_income_envs(data_dir, test_env_idx)
+          f"{encoding} encoding, per-trial split, {n_trials} trials):")
+    envs = _build_acs_income_envs(data_dir, test_env_idx, encoding)
     return {
         t: [split_env(env, holdout_frac, seed=t) for env in envs]
         for t in range(n_trials)
@@ -482,6 +518,17 @@ DATASET_CONFIGS = {
         'selection_methods': ['IIDAccuracySelectionMethod',
                               'OracleSelectionMethod'],
     },
+    'ACSIncomeOneHot': {     # same data, nominal features one-hot encoded
+        'loader':            get_acs_income_onehot,
+        'n_envs':            10,
+        'test_env_idx':      9,
+        'n_steps':           5001,
+        'env_names':         ACS_STATES,
+        'input_shape':       (798,),
+        'n_classes':         2,
+        'selection_methods': ['IIDAccuracySelectionMethod',
+                              'OracleSelectionMethod'],
+    },
 }
 
 
@@ -496,7 +543,8 @@ def get_dataset(dataset_name, data_dir, test_env_idx=None,
     split_mode='per_trial': one DIFFERENT split per trial (seed=0..n_trials-1),
       shared across every algorithm/hparams_seed for that trial. Returns
       {trial_seed: envs_splits} instead of a single envs_splits list.
-      Currently implemented for ColoredMNIST, RotatedMNIST and ACSIncome.
+      Currently implemented for ColoredMNIST, RotatedMNIST, ACSIncome and
+      ACSIncomeOneHot.
 
     Usage:
         envs_splits = get_dataset('ColoredMNIST', data_dir='./data')
@@ -525,13 +573,15 @@ def get_dataset(dataset_name, data_dir, test_env_idx=None,
         elif dataset_name == 'RotatedMNIST':
             return get_rotated_mnist_per_trial(data_dir, n_trials, test_env_idx,
                                                holdout_frac, backbone)
-        elif dataset_name == 'ACSIncome':
-            return get_acs_income_per_trial(data_dir, n_trials, test_env_idx,
-                                            holdout_frac, backbone)
+        elif dataset_name in ('ACSIncome', 'ACSIncomeOneHot'):
+            return get_acs_income_per_trial(
+                data_dir, n_trials, test_env_idx, holdout_frac, backbone,
+                encoding='onehot' if dataset_name == 'ACSIncomeOneHot' else 'numeric')
         else:
             raise NotImplementedError(
                 f"split_mode='per_trial' is currently only implemented for "
-                f"ColoredMNIST, RotatedMNIST and ACSIncome (got '{dataset_name}')."
+                f"ColoredMNIST, RotatedMNIST, ACSIncome and ACSIncomeOneHot "
+                f"(got '{dataset_name}')."
             )
 
     if dataset_name == 'ColoredMNIST':

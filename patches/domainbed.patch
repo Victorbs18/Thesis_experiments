@@ -18,14 +18,14 @@ index 8c89f5d..2d49817 100644
          original_images = original_images[shuffle]
          original_labels = original_labels[shuffle]
 diff --git a/domainbed/hparams_registry.py b/domainbed/hparams_registry.py
-index b7b6a2b..380c673 100644
+index b7b6a2b..d951371 100644
 --- a/domainbed/hparams_registry.py
 +++ b/domainbed/hparams_registry.py
 @@ -13,6 +13,7 @@ def _hparams(algorithm, dataset, random_seed):
      New algorithms / networks / etc. should add entries here.
      """
      SMALL_IMAGES = ['Debug28', 'RotatedMNIST', 'ColoredMNIST']
-+    TABULAR = ['ACSIncome']
++    TABULAR = ['ACSIncome', 'ACSIncomeOneHot']
  
      hparams = {}
  

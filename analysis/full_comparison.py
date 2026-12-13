@@ -7,9 +7,11 @@ Accuracies follow DomainBed: label-free scores use the test env's 20% OUT split;
 80% IN accuracy of the configuration it selects; the oracle selects by OUT accuracy. Every ranking uses
 the mean over a configuration's trials. Test labels are used only for grading.
 
-Run from the repo root:  python analysis/full_comparison.py
+Run from the repo root:  python analysis/full_comparison.py [--dataset NAME ...]
 Writes tables/full_comparison_{acl,spearman,selection,summary}.csv  (render: analysis/tables_to_html.py)
+With --dataset, only those datasets are recomputed; their rows replace the old ones, the rest are kept.
 """
+import argparse
 import csv
 import os
 
@@ -70,18 +72,29 @@ def fmt(v, sd=None):
     return '-' if v is None else f'{100 * v:.1f}' + (f'±{100 * sd:.1f}' if sd is not None else '')
 
 
-def write_csv(path, rows):
+def write_csv(path, rows, keep_others=False):
+    """Write rows; with keep_others, first keep the existing rows of the datasets not recomputed now.
+    Rows are ordered as in core.data.DATASETS."""
+    if keep_others and os.path.exists(path):
+        done = {r['dataset'] for r in rows}
+        with open(path, newline='', encoding='utf-8') as f:
+            rows = [r for r in csv.DictReader(f) if r['dataset'] not in done] + rows
+        order = {name: i for i, name in enumerate(DATASETS)}
+        rows.sort(key=lambda r: order.get(r['dataset'], len(order)))     # stable: keeps algorithm order
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, 'w', newline='', encoding='utf-8') as f:
-        writer = csv.DictWriter(f, fieldnames=list(rows[0]))
+        writer = csv.DictWriter(f, fieldnames=list(rows[-1]))
         writer.writeheader()
         writer.writerows(rows)
     print(f'saved {path}')
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--dataset', nargs='+', default=DATASETS, choices=DATASETS)
+    args = parser.parse_args()
     tables = {'acl': [], 'spearman': [], 'selection': [], 'summary': []}
-    for name in DATASETS:
+    for name in args.dataset:
         ds = Dataset(name)
         acl = estimate_acl(ds)
         regime, true_regime = regime_of(acl['est_slope']), regime_of(acl['true_slope'])
@@ -145,7 +158,7 @@ def main():
         })
 
     for key, rows in tables.items():
-        write_csv(f'tables/full_comparison_{key}.csv', rows)
+        write_csv(f'tables/full_comparison_{key}.csv', rows, keep_others=args.dataset != DATASETS)
 
 
 if __name__ == '__main__':
