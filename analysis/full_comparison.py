@@ -28,6 +28,7 @@ TRUE_SIGN = ['CrA', 'CrA-TV']                                     # also run wit
 POOLED = {  # name: (pool, how)
     'pooled_cra_dg': ('dg', 'CrA'), 'pooled_oracle_dg': ('dg', 'Oracle'), 'pooled_cra_all': ('all', 'CrA'),
     'pooled_cratv_all': ('all', 'CrA-TV'), 'pooled_est_all': ('all', 'Est'), 'pooled_oracle_all': ('all', 'Oracle'),
+    'pooled_cra_all_f': ('all', 'CrA-f'), 'pooled_cratv_all_f': ('all', 'CrA-TV-f'), 'pooled_est_all_f': ('all', 'Est-f'),
 }
 METHOD = {m.column: m for m in METHODS}
 

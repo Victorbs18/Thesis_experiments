@@ -318,6 +318,30 @@ def get_pacs(data_dir='./data', test_env_idx=0,
     return envs_splits
 
 
+def get_pacs_per_trial(data_dir='./data', n_trials=3, test_env_idx=0,
+                       holdout_frac=0.2, backbone='resnet50'):
+    """
+    Same PACS images and transforms as get_pacs, split n_trials different ways
+    (seed=0..n_trials-1): one train/val partition per trial, shared across every
+    algorithm/hparams_seed using that trial index. Trial 0 is identical to the
+    single-mode split (seed=0). Returns {trial_seed: envs_splits}.
+    """
+    aug_transform, eval_transform = get_image_transforms(backbone)
+    env_names = sorted([f.name for f in os.scandir(data_dir) if f.is_dir()])
+    print(f"PACS loaded (backbone={backbone}, test env: {env_names[test_env_idx]}, "
+          f"per-trial split, {n_trials} trials):")
+    datasets = []
+    for i, name in enumerate(env_names):
+        transform = eval_transform if i == test_env_idx else aug_transform
+        datasets.append(ImageFolder(os.path.join(data_dir, name), transform=transform))
+        marker = ' : test' if i == test_env_idx else ''
+        print(f"  env{i} ({name}): {len(datasets[-1])} images{marker}")
+    return {
+        t: [split_env_subset(d, holdout_frac, seed=t) for d in datasets]
+        for t in range(n_trials)
+    }
+
+
 # WILDSCamelyon
 
 def get_wildscamelyon(data_dir='./data', test_env_idx=2,
@@ -543,8 +567,8 @@ def get_dataset(dataset_name, data_dir, test_env_idx=None,
     split_mode='per_trial': one DIFFERENT split per trial (seed=0..n_trials-1),
       shared across every algorithm/hparams_seed for that trial. Returns
       {trial_seed: envs_splits} instead of a single envs_splits list.
-      Currently implemented for ColoredMNIST, RotatedMNIST, ACSIncome and
-      ACSIncomeOneHot.
+      Currently implemented for ColoredMNIST, RotatedMNIST, PACS, ACSIncome
+      and ACSIncomeOneHot.
 
     Usage:
         envs_splits = get_dataset('ColoredMNIST', data_dir='./data')
@@ -573,6 +597,9 @@ def get_dataset(dataset_name, data_dir, test_env_idx=None,
         elif dataset_name == 'RotatedMNIST':
             return get_rotated_mnist_per_trial(data_dir, n_trials, test_env_idx,
                                                holdout_frac, backbone)
+        elif dataset_name == 'PACS':
+            return get_pacs_per_trial(data_dir, n_trials, test_env_idx,
+                                      holdout_frac, backbone)
         elif dataset_name in ('ACSIncome', 'ACSIncomeOneHot'):
             return get_acs_income_per_trial(
                 data_dir, n_trials, test_env_idx, holdout_frac, backbone,
@@ -580,7 +607,7 @@ def get_dataset(dataset_name, data_dir, test_env_idx=None,
         else:
             raise NotImplementedError(
                 f"split_mode='per_trial' is currently only implemented for "
-                f"ColoredMNIST, RotatedMNIST, ACSIncome and ACSIncomeOneHot "
+                f"ColoredMNIST, RotatedMNIST, PACS, ACSIncome and ACSIncomeOneHot "
                 f"(got '{dataset_name}')."
             )
 

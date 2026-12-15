@@ -11,7 +11,7 @@ from core.scores import METHODS
 
 SEL_METHODS = [m.column for m in METHODS]
 R_METHODS = [m.column for m in METHODS if m.rule != 'cra_tv']
-OURS = ('Est', 'CrA', 'CrA-TV')
+OURS = ('Est', 'CrA', 'CrA-TV', 'Est-f', 'CrA-f', 'CrA-TV-f')
 
 NOTES = {
     'ATC': 'Average Thresholded Confidence (Garg et al. 2022), pick max',
@@ -29,11 +29,15 @@ NOTES = {
     'CrA': 'Agreement with the ERM seeds on the test images, min if the estimated ACL is negative, max if positive '
            '(ERM seeds: leave-one-out agreement with the other ERM seeds)',
     'CrA-TV': 'Training-domain validation if the estimated ACL slope is positive, minimum CrA if negative',
+    'Est-f': 'Est restricted to seeds above chance in-distribution: training-validation acc >= 1 / number of classes (random guessing)',
+    'CrA-f': 'CrA restricted to seeds above random guessing in-distribution',
+    'CrA-TV-f': 'CrA-TV with the filtered CrA (training-domain validation unchanged when the ACL is positive)',
     'Oracle': 'Selects by the test environment\'s out-split accuracy, reports its in-split accuracy (DomainBed)',
 }
 
 POOLED = [('pooled_cra_dg', 'CrA (DG)'), ('pooled_oracle_dg', 'Oracle (DG)'), ('pooled_cra_all', 'CrA (all)'),
           ('pooled_cratv_all', 'CrA-TV (all)'), ('pooled_est_all', 'Est (all)'),
+          ('pooled_cra_all_f', 'CrA-f (all)'), ('pooled_cratv_all_f', 'CrA-TV-f (all)'), ('pooled_est_all_f', 'Est-f (all)'),
           ('pooled_oracle_all', 'Oracle (all)')]
 
 

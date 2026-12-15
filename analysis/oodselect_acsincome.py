@@ -44,6 +44,7 @@ from core.data import ROOT, Dataset
 from core.stats import fit_line
 
 DATASETS = {'acsincome': ('ACSIncome per-trial (env9 MI)', 'acsincome_env9', 'ACSIncome, test env MI'),
+            'acsincomeonehot': ('ACSIncome one-hot (env9 MI)', 'acsincomeonehot_env9', 'ACSIncome one-hot, test env MI'),
             'rotatedmnist': ('RotatedMNIST per-trial (env5)', 'rotatedmnist_env5', 'RotatedMNIST, test env 75°'),
             'coloredmnist': ('ColoredMNIST per-trial vast (env2)', 'coloredmnist_env2', 'ColoredMNIST, test env -90%')}
 DATASET = DATASETS['acsincome'][0]

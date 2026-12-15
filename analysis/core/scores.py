@@ -36,6 +36,10 @@ METHODS = [
     Method('Est', 'est_acc', 'max'),        # ours: ERM-referenced estimated test accuracy (core/acl.py)
     Method('CrA', 'crossagr', 'similar'),   # ours: agreement with the ERM seeds on the test env
     Method('CrA-TV', 'crossagr', 'cra_tv'),  # ours
+    # ours restricted to seeds that are at least as good as random guessing in-distribution: training-validation acc >= 1 / n_classes
+    Method('Est-f', 'est_acc_f', 'max'),
+    Method('CrA-f', 'crossagr_f', 'similar'),
+    Method('CrA-TV-f', 'crossagr_f', 'cra_tv'),
 ]
 ENTROPY_FILTER = 0.9     # distance scores skip seeds whose test entropy is >= 0.9 x their algorithm's maximum
 
@@ -176,6 +180,12 @@ def seed_metrics(ds, algo, erm=None, est_acc=None):
                for r in erm_seeds if not (algo == 'ERM' and r == s)
                if (q := ds.preds('ERM', r, t, ds.test_env)) is not None]
         metrics[s]['crossagr'] = float(np.mean(agr)) if agr else None
+
+    # filtered copies of our scores: seeds below random guessing in-distribution (1 / n_classes) are not eligible
+    eligible = {s for s, d in metrics.items() if d['trainval'] >= 1 / ds.n_classes}
+    for s in metrics:
+        metrics[s]['crossagr_f'] = metrics[s]['crossagr'] if s in eligible else None
+        metrics[s]['est_acc_f'] = metrics[s]['est_acc'] if s in eligible else None
 
     # MMD / Wass / PAD: test softmax of each low-entropy seed vs the pooled softmax of ERM's low-entropy seeds
     for s in metrics:

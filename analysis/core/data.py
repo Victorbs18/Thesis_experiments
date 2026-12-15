@@ -37,12 +37,14 @@ CONFIGS = {   # name -> where the sweep outputs are and what the dataset looks l
                                 ['income<50k', 'income>=50k']),
     'ACSIncome per-trial (env9 MI)': _cfg('results/acsincome/test_env9/cnn/random_pertrial', 9, 10, 'acsincome',
                                           ['income<50k', 'income>=50k']),
+    'ACSIncome one-hot (env9 MI)': _cfg('results/acsincomeonehot/test_env9/cnn/random_pertrial', 9, 10, 'acsincome',
+                                        ['income<50k', 'income>=50k']),
     'PACS ResNet50 (env0)': _cfg('results/pacs/test_env0/resnet50/random', 0, 4, 'pacs', PACS_CLASSES),
     'PACS ResNet50 (env1)': _cfg('results/pacs/test_env1/resnet50/random', 1, 4, 'pacs', PACS_CLASSES),
     'PACS CLIP (env0)': _cfg('results/pacs/test_env0/clip/random', 0, 4, 'pacs', PACS_CLASSES),
     'PACS CLIP (env1)': _cfg('results/pacs/test_env1/clip/random', 1, 4, 'pacs', PACS_CLASSES),
 }
-DATASETS = list(CONFIGS)
+DATASETS = [n for n, c in CONFIGS.items() if os.path.exists(os.path.join(ROOT, c['records_path']))]   # sweeps on disk
 
 
 class Dataset:
